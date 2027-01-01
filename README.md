@@ -95,19 +95,6 @@ MindfulAI is optimized for local execution using a unified orchestration script.
 - Local MySQL or MongoDB (Optional if using default .env)
 
 ### 2. Setup
-```bash
-# Clone the repository
-git clone https://github.com/Aradhy20/mental-heath-ai.git
-cd mental-heath-ai
-
-# Install Backend Dependencies
-cd backend
-pip install -r requirements.txt
-
-# Install Frontend Dependencies
-cd ../frontend
-npm install
-```
 
 ### 3. Run Locally
 We provide a master script to launch the full ecosystem in one command:
