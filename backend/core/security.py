@@ -6,6 +6,7 @@ from fastapi.security import OAuth2PasswordBearer
 from fastapi.security.utils import get_authorization_scheme_param
 from fastapi import Request
 import os
+import secrets
 from dotenv import load_dotenv
 
 env_path = os.path.join(os.path.dirname(__file__), "..", "..", ".env")
@@ -14,7 +15,8 @@ try:
 except Exception as e:
     print(f"Warning: core/security.py load_dotenv failed: {e}")
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY") or os.getenv("JWT_SECRET", "super-secret-mindfulai-key")
+# Without a configured secret, use a random one (logins reset on every restart)
+SECRET_KEY = os.getenv("JWT_SECRET_KEY") or os.getenv("JWT_SECRET") or secrets.token_urlsafe(48)
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 

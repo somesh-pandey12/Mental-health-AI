@@ -7,12 +7,20 @@ from sqlalchemy import select, update
 from core.security import get_password_hash, verify_password, create_access_token, get_current_user
 from utils.sms import send_verify_otp, check_verify_otp
 from utils.email import send_otp_email
+import os
 import uuid
 import secrets
 import datetime
 from datetime import timezone
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+# Returning the OTP to the caller lets anyone log in as any user: local testing only
+OTP_DEBUG = os.getenv("OTP_DEBUG", "false").lower() == "true"
+
+
+def _otp_response(message: str, otp: str) -> dict:
+    return {"message": message, "debug_otp": otp} if OTP_DEBUG else {"message": message}
 
 @router.post("/signup", response_model=Token)
 async def signup(user: UserCreate, db_sql: AsyncSession = Depends(get_db)):
@@ -107,13 +115,14 @@ async def request_otp(data: OTPRequest, db_sql: AsyncSession = Depends(get_db)):
             res_del = await db_sql.execute(query_del)
             old_otp = res_del.scalars().first()
             if old_otp:
-                db_sql.delete(old_otp)
+                await db_sql.delete(old_otp)
             
             new_otp = DBOTP(identifier=identifier, otp=otp_code)
             db_sql.add(new_otp)
             await db_sql.commit()
-            print(f"DEBUG FALLBACK OTP for {identifier}: {otp_code}")
-            return {"message": "OTP created successfully (Local SMS Fallback)", "debug_otp": otp_code}
+            if OTP_DEBUG:
+                print(f"DEBUG OTP for {identifier}: {otp_code}")
+            return _otp_response("OTP created successfully (Local SMS Fallback)", otp_code)
 
         return {"message": "Verification requested via SMS"}
 
@@ -136,9 +145,10 @@ async def request_otp(data: OTPRequest, db_sql: AsyncSession = Depends(get_db)):
         
         email_sent = await send_otp_email(data.email, otp_code)
         if not email_sent:
-            print(f"DEBUG FALLBACK OTP for {identifier}: {otp_code}")
+            if OTP_DEBUG:
+                print(f"DEBUG OTP for {identifier}: {otp_code}")
         
-        return {"message": "OTP created successfully", "debug_otp": otp_code}
+        return _otp_response("OTP created successfully", otp_code)
 
 
 @router.post("/verify-otp")

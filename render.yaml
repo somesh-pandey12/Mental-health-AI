@@ -2,7 +2,7 @@ services:
   # Backend: Python/FastAPI with Docker
   - type: web
     name: mental-health-backend
-    env: docker
+    runtime: docker
     plan: free
     region: singapore # Optimized for India
     dockerfilePath: Dockerfile
@@ -14,12 +14,20 @@ services:
         value: mental_health_db
       - key: PORT
         value: 8000
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: MYSQL_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false # set to the frontend URL after first deploy
+      - key: ENVIRONMENT
+        value: production
     autoDeploy: true
 
   # Frontend: Next.js
   - type: web
     name: mental-health-frontend
-    env: node
+    runtime: node
     plan: free
     region: singapore
     rootDir: frontend
@@ -32,10 +40,10 @@ services:
         fromService:
           type: web
           name: mental-health-backend
-          property: url
+          envVarKey: RENDER_EXTERNAL_URL
       # We also map the server-side var just in case
       - key: BACKEND_URL
         fromService:
           type: web
           name: mental-health-backend
-          property: url
+          envVarKey: RENDER_EXTERNAL_URL

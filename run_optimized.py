@@ -1,63 +1,82 @@
-import subprocess
-import time
-import sys
+"""Run MindfulAI (backend + frontend) with a single backend worker."""
 import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
 
-# Use the OPTIMIZED virtual environment Python
-PYTHON_PATH = os.path.join(os.getcwd(), "backend", "mindfulai-env", "bin", "python3")
+ROOT = Path(__file__).resolve().parent
+BACKEND = ROOT / "backend"
+FRONTEND = ROOT / "frontend"
+VENV_PYTHON = BACKEND / "mindfulai-env" / "bin" / "python3"
+PYTHON = str(VENV_PYTHON) if VENV_PYTHON.exists() else sys.executable
+
 
 def cleanup_ports():
-    print("🧹 Cleaning up ports 3000 and 8000...")
-    subprocess.run("lsof -ti:3000,8000 | xargs kill -9 2>/dev/null || true", shell=True)
+    if not shutil.which("lsof"):
+        return
+    for port in (3000, 8000):
+        result = subprocess.run(
+            ["lsof", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"],
+            capture_output=True, text=True,
+        )
+        for pid in result.stdout.split():
+            print(f"🧹 Stopping process {pid} on port {port}")
+            try:
+                os.kill(int(pid), signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+    time.sleep(1)
 
-def run_backend():
-    print("🚀 Starting MindfulAI Backend (FastAPI) - LOW RAM MODE...")
-    # workers=1 is critical for memory management on 8GB RAM
-    return subprocess.Popen(
-        [PYTHON_PATH, "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"],
-        cwd=os.path.join(os.getcwd(), "backend")
-    )
 
-def run_frontend():
-    print("🎨 Starting MindfulAI Frontend (Next.js)...")
-    env = os.environ.copy()
-    # Use the specific Node.js version required by Next.js
-    node_path = os.path.expanduser("~/.nvm/versions/node/v22.22.2/bin")
-    env["PATH"] = f"{node_path}:{env['PATH']}"
-    return subprocess.Popen(
-        ["npm", "run", "dev", "--", "-p", "3000"],
-        cwd=os.path.join(os.getcwd(), "frontend"),
-        env=env
-    )
+def start(cmd, cwd):
+    # A new session lets us stop child processes too (npm starts its own)
+    return subprocess.Popen(cmd, cwd=cwd, start_new_session=True)
 
-if __name__ == "__main__":
-    cleanup_ports()
-    backend_proc = None
-    frontend_proc = None
+
+def stop(proc):
     try:
-        backend_proc = run_backend()
-        time.sleep(2) # Backend starts fast in optimized mode
-        frontend_proc = run_frontend()
-        
-        print("\n✅ MindfulAI is now running in LOW RAM OPTIMIZED mode!")
-        print("   - Private Dashboard: http://localhost:3000")
-        print("   - Clinical Backend: http://localhost:8000")
-        print("\nPress Ctrl+C to safely terminate all services.\n")
-        
-        while True:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=10)
+    except ProcessLookupError:
+        pass
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
+def main():
+    if not BACKEND.is_dir() or not FRONTEND.is_dir():
+        print("❌ backend/ or frontend/ folder missing.")
+        return 1
+    npm = shutil.which("npm")
+    if not npm:
+        print("❌ npm not found. Install Node.js (or run 'nvm use 22').")
+        return 1
+
+    cleanup_ports()
+    procs = []
+    try:
+        procs.append(start(
+            [PYTHON, "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"],
+            BACKEND,
+        ))
+        time.sleep(2)
+        procs.append(start([npm, "run", "dev", "--", "-p", "3000"], FRONTEND))
+        print("\nFrontend: http://localhost:3000\nBackend:  http://localhost:8000")
+        print("Press Ctrl+C to stop.\n")
+        while all(p.poll() is None for p in procs):
             time.sleep(2)
-            if backend_proc.poll() is not None:
-                print("❌ Backend stopped. It might have run out of memory or encountered an error.")
-                break
-            if frontend_proc.poll() is not None:
-                print("❌ Frontend stopped.")
-                break
-                
+        print("❌ A service stopped. Check the messages above.")
+        return 1
     except KeyboardInterrupt:
         print("\n🛑 Stopping MindfulAI...")
+        return 0
     finally:
-        if backend_proc:
-            backend_proc.terminate()
-        if frontend_proc:
-            frontend_proc.terminate()
-        sys.exit(0)
+        for p in procs:
+            stop(p)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

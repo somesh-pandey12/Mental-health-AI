@@ -58,6 +58,8 @@ ORIGINS = [
     "https://mindfulai.vercel.app",
 ]
 
+ORIGINS += [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ORIGINS,

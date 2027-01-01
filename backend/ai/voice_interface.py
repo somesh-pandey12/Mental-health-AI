@@ -54,7 +54,12 @@ class VoiceInterface:
         if self.whisper_model is None and HAS_WHISPER:
             log.info("VoiceInterface: Loading Whisper tiny model...")
             from faster_whisper import WhisperModel
-            self.whisper_model = WhisperModel("tiny", device="cpu", compute_type="int8")
+            try:
+                self.whisper_model = WhisperModel("tiny", device="cpu", compute_type="int8")
+            except Exception as e:
+                # No internet or model cache: keep the server running without local STT
+                print(f"Whisper unavailable: {e}")
+                self.whisper_model = None
             log.info("VoiceInterface: ✅ Whisper Ready")
 
     def _lazy_init_tts(self):

@@ -112,7 +112,7 @@ npm install
 ### 3. Run Locally
 We provide a master script to launch the full ecosystem in one command:
 ```bash
-python3 run_all.py
+python3 run_optimized.py   # or: ./run.sh
 ```
 - **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:8000

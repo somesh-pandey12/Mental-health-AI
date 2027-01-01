@@ -118,7 +118,7 @@ Mental-Health-Detection--1/
 .tmp.driveupload/
 
 # Large datasets
-data/
+/data/
 
 # Virtual environments
 backend/mindfulai-env/
@@ -126,3 +126,5 @@ backend/venv/
 venv/
 env/
 .venv/
+!.env.example
+!frontend/lib/
